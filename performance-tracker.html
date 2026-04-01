@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Performance Tracker</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f4; --bg3: #eeedeb;
+    --text: #1a1a1a; --text2: #6b7280; --text3: #9ca3af;
+    --border: rgba(0,0,0,0.1); --border2: rgba(0,0,0,0.18);
+    --radius: 8px; --radius-lg: 12px;
+    --red: #A32D2D; --red-light: #FAECE7; --red-dark: #791F1F;
+    --blue: #185FA5; --blue-light: #E6F1FB;
+    --green: #3B6D11; --green-light: #EAF3DE;
+    --amber: #854F0B; --amber-light: #FAEEDA;
+    --purple: #534AB7; --purple-light: #EEEDFE;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1e; --bg2: #2c2c2e; --bg3: #3a3a3c;
+      --text: #f2f2f7; --text2: #aeaeb2; --text3: #6d6d72;
+      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.2);
+    }
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg3); color: var(--text); min-height: 100vh; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem 4rem; }
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 1.5rem 0 0.75rem; border-bottom: 2px solid var(--red); margin-bottom: 0; }
+  .header-left h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; }
+  .header-left .sub { font-size: 11px; color: var(--text2); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.1em; }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .fy-badge { font-size: 11px; font-weight: 600; background: #042C53; color: #B5D4F4; padding: 4px 10px; border-radius: var(--radius); }
+  .btn-export { background: none; border: 1px solid var(--border2); border-radius: var(--radius); padding: 6px 12px; font-size: 12px; color: var(--text); cursor: pointer; }
+  .btn-export:hover { background: var(--bg2); }
+  .btn-import { background: none; border: 1px solid var(--border2); border-radius: var(--radius); padding: 6px 12px; font-size: 12px; color: var(--text); cursor: pointer; }
+  .btn-import:hover { background: var(--bg2); }
+  #importInput { display: none; }
+  .save-indicator { font-size: 11px; color: var(--text3); }
+
+  .nav { display: flex; border-bottom: 1px solid var(--border); background: var(--bg); }
+  .nav button { background: none; border: none; border-bottom: 2px solid transparent; padding: 12px 18px; font-size: 11px; font-weight: 600; color: var(--text2); cursor: pointer; margin-bottom: -1px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .nav button.active { color: var(--red); border-bottom-color: var(--red); }
+  .nav button:hover:not(.active) { color: var(--text); }
+
+  .tab { display: none; padding-top: 1.5rem; }
+  .tab.active { display: block; }
+  .section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text2); margin-bottom: 0.75rem; }
+
+  .metrics-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .metric-card { background: var(--bg); border-radius: var(--radius); padding: 14px 16px; border: 1px solid var(--border); }
+  .metric-card.clickable { cursor: pointer; }
+  .metric-card.clickable:hover { border-color: var(--border2); }
+  .metric-card .mlabel { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text2); margin-bottom: 6px; }
+  .metric-card .mvalue { font-size: 28px; font-weight: 600; line-height: 1; }
+  .metric-card .msub { font-size: 12px; color: var(--text2); margin-top: 4px; }
+  .v-blue{color:var(--blue)}.v-green{color:var(--green)}.v-amber{color:var(--amber)}.v-red{color:var(--red)}.v-purple{color:var(--purple)}
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+  .card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; }
+  .pie-row { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+  .pie-letter { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+  .pie-p{background:var(--red-light);color:var(--red)}.pie-i{background:var(--blue-light);color:var(--blue)}.pie-e{background:var(--green-light);color:var(--green)}
+  .pie-label { font-size: 13px; width: 80px; flex-shrink: 0; }
+  .pie-bar-wrap { flex: 1; background: var(--bg2); border-radius: 4px; height: 8px; overflow: hidden; }
+  .pie-bar { height: 8px; border-radius: 4px; }
+  .pie-count { font-size: 13px; font-weight: 600; width: 18px; text-align: right; }
+  .pie-hint { font-size: 12px; color: var(--text2); line-height: 1.5; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .qrow { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+  .qlabel { font-size: 13px; font-weight: 600; width: 24px; }
+  .qtasks { font-size: 12px; color: var(--text2); width: 52px; }
+  .qbar-wrap { flex: 1; background: var(--bg2); border-radius: 4px; height: 8px; overflow: hidden; }
+  .qbar { height: 8px; border-radius: 4px; background: var(--red); }
+  .qhint { font-size: 12px; color: var(--text2); margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); line-height: 1.5; }
+
+  .iterate-banner { display: flex; align-items: center; gap: 10px; background: var(--amber-light); border: 1px solid #FAC775; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 1rem; font-size: 13px; color: #633806; }
+  .iterate-banner .dismiss { margin-left: auto; font-size: 11px; cursor: pointer; text-decoration: underline; color: var(--amber); flex-shrink: 0; }
+
+  .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 0.75rem; flex-wrap: wrap; }
+  .filter-select { appearance: none; background: var(--bg); border: 1px solid var(--border2); border-radius: var(--radius); padding: 7px 28px 7px 10px; font-size: 12px; color: var(--text); font-family: inherit; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
+  .filter-select.active-filter { border-color: var(--purple); color: var(--purple); background-color: var(--purple-light); }
+  .filter-divider { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
+  .add-task-btn { margin-left: auto; background: var(--red); border: none; border-radius: var(--radius); padding: 7px 14px; font-size: 12px; font-weight: 600; color: #fff; cursor: pointer; }
+  .add-task-btn:hover { background: var(--red-dark); }
+
+  .tasks-card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  .task-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+  .task-table thead { background: #1a1a1a; }
+  .task-table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: #aaa; font-weight: 600; padding: 10px 10px; white-space: nowrap; }
+  .task-table td { padding: 11px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .task-table tr:last-child td { border-bottom: none; }
+  .task-table tbody tr:hover td { background: var(--bg2); }
+  .task-table tbody tr.iterate-row td { background: rgba(250,174,0,0.05); }
+  .task-name { font-size: 13px; font-weight: 600; }
+  .task-goal { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .task-iterate-hint { font-size: 11px; color: var(--amber); margin-top: 3px; font-style: italic; }
+
+  .badge { display: inline-block; font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
+  .badge-done{background:var(--green-light);color:var(--green)}
+  .badge-progress{background:var(--blue-light);color:var(--blue)}
+  .badge-blocked{background:#FCEBEB;color:var(--red)}
+  .badge-not-started{background:var(--bg2);color:var(--text2);border:1px solid var(--border)}
+  .badge-high-pri{background:var(--red-light);color:#993C1D}
+  .badge-med-pri{background:var(--amber-light);color:var(--amber)}
+  .badge-low-pri{background:var(--bg2);color:var(--text2)}
+  .badge-p{background:var(--red-light);color:#993C1D}
+  .badge-i{background:var(--blue-light);color:var(--blue)}
+  .badge-e{background:var(--green-light);color:var(--green)}
+  .badge-iterate{background:var(--amber-light);color:#633806;border:1px solid #FAC775}
+
+  .vis-pill{display:inline-block;font-size:10px;font-weight:600;padding:3px 8px;border-radius:20px;white-space:nowrap}
+  .vis-pill-exec{background:var(--amber-light);color:#633806}
+  .vis-pill-dir{background:var(--purple-light);color:#3C3489}
+  .vis-pill-vp{background:var(--blue-light);color:#0C447C}
+  .vis-pill-mgr{background:var(--bg2);color:var(--text2);border:1px solid var(--border)}
+
+  .cb-wrap { display: flex; align-items: center; justify-content: center; }
+  .cb-wrap input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--red); cursor: pointer; }
+  .row-actions { display: flex; gap: 8px; }
+  .row-edit { font-size: 11px; color: var(--text2); cursor: pointer; text-decoration: underline; }
+  .row-del { font-size: 11px; color: var(--red); cursor: pointer; }
+  .stakeholder-tag { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 20px; background: var(--bg2); color: var(--text2); border: 1px solid var(--border); margin: 1px 2px 1px 0; }
+
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--bg); border-radius: var(--radius-lg); border: 1px solid var(--border); width: 580px; max-width: 100%; margin-bottom: 40px; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem 1rem; border-bottom: 1px solid var(--border); }
+  .modal-header h3 { font-size: 17px; font-weight: 600; }
+  .modal-close { background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text2); line-height: 1; }
+  .modal-body { padding: 1.25rem 1.5rem; }
+  .form-group { margin-bottom: 1rem; }
+  .form-group label { display: block; font-size: 10px; font-weight: 600; color: var(--text2); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.1em; }
+  .form-group label .hint { font-size: 10px; font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 6px; opacity: 0.7; }
+  .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--bg); color: var(--text); font-size: 13px; font-family: inherit; }
+  .form-group textarea { resize: vertical; }
+  .form-group input::placeholder, .form-group textarea::placeholder { color: var(--text3); }
+  .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border2); border-radius: var(--radius); }
+  .toggle-row-label { font-size: 13px; }
+  .toggle-row-sub { font-size: 11px; color: var(--text2); margin-top: 1px; }
+  .toggle { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; inset: 0; background: var(--border2); border-radius: 20px; cursor: pointer; transition: background 0.2s; }
+  .toggle input:checked + .toggle-slider { background: var(--amber); }
+  .toggle-slider:before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: white; border-radius: 50%; transition: transform 0.2s; }
+  .toggle input:checked + .toggle-slider:before { transform: translateX(16px); }
+  .divider-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; margin: 1.25rem 0 0.75rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 6px; }
+  .divider-label.red{color:var(--red)}.divider-label.purple{color:var(--purple)}.divider-label.amber{color:var(--amber)}
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+  .btn-cancel { background: none; border: 1px solid var(--border2); border-radius: var(--radius); padding: 8px 18px; font-size: 13px; cursor: pointer; color: var(--text); font-family: inherit; }
+  .btn-save { background: var(--red); border: none; border-radius: var(--radius); padding: 8px 18px; font-size: 13px; cursor: pointer; color: #fff; font-weight: 600; font-family: inherit; }
+
+  .brag-section { margin-bottom: 1.5rem; }
+  .brag-section h3 { font-size: 14px; font-weight: 600; margin-bottom: 0.75rem; }
+  .brag-item { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; background: var(--bg); }
+  .brag-item.has-iterate { border-left: 3px solid #EF9F27; }
+  .brag-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .brag-row { display: flex; gap: 8px; margin-top: 8px; align-items: flex-start; }
+  .brag-row-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text2); width: 100px; flex-shrink: 0; padding-top: 2px; }
+  .brag-row-val { font-size: 12px; line-height: 1.5; flex: 1; }
+  .brag-row-val.green{color:var(--green)}.brag-row-val.blue{color:var(--blue)}.brag-row-val.amber{color:var(--amber)}
+  .brag-meta { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; padding-top: 10px; border-top: 1px solid var(--border); }
+  .review-chip { display: inline-block; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 20px; background: #FCEBEB; color: var(--red); }
+  .iterate-chip { display: inline-block; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 20px; background: var(--amber-light); color: #633806; border: 1px solid #FAC775; }
+  .empty-state { text-align: center; padding: 3rem 1rem; color: var(--text2); font-size: 13px; }
+
+  .toast { position: fixed; bottom: 24px; right: 24px; background: #1a1a1a; color: #fff; padding: 10px 18px; border-radius: var(--radius); font-size: 13px; z-index: 999; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 700px) {
+    .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+    .two-col { grid-template-columns: 1fr; }
+    .form-row-2, .form-row-3 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="header-left">
+      <h1>Performance Tracker</h1>
+      <div class="sub">Corporate</div>
+    </div>
+    <div class="header-right">
+      <span class="save-indicator" id="saveIndicator"></span>
+      <button class="btn-import" onclick="document.getElementById('importInput').click()">&#8593; Import</button>
+      <input type="file" id="importInput" accept=".json" onchange="importData(event)" />
+      <button class="btn-export" onclick="exportData()">&#8595; Export</button>
+      <div class="fy-badge">FY 2026</div>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <button class="active" onclick="switchTab('overview',this)">Overview</button>
+    <button onclick="switchTab('tasks',this)">All tasks</button>
+    <button onclick="switchTab('quarter',this)">By quarter</button>
+    <button onclick="switchTab('brag',this)">Brag doc</button>
+  </nav>
+
+  <div id="tab-overview" class="tab active">
+    <div class="metrics-grid" id="metricsGrid"></div>
+    <div id="iterateBanner" style="display:none;" class="iterate-banner">
+      <span>&#9711;</span>
+      <span><strong id="iterateBannerCount"></strong> flagged for iteration — go to All Tasks to review.</span>
+      <span class="dismiss" onclick="this.parentElement.style.display='none'">Dismiss</span>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <div class="section-label">PIE framework breakdown</div>
+        <div id="pieBreakdown"></div>
+        <div class="pie-hint">Aim for roughly 40% P, 30% I, 30% E. Heavy on P means you're doing great work but nobody knows. Build I and E intentionally.</div>
+      </div>
+      <div class="card">
+        <div class="section-label">By quarter</div>
+        <div id="quarterOverview"></div>
+        <div class="qhint" id="qhint"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-tasks" class="tab">
+    <div class="toolbar">
+      <select class="filter-select" id="filterStatus" onchange="renderTaskTable()">
+        <option value="">All statuses</option>
+        <option value="Done">Done</option>
+        <option value="In progress">In progress</option>
+        <option value="Not started">Not started</option>
+        <option value="Blocked">Blocked</option>
+      </select>
+      <select class="filter-select" id="filterPie" onchange="renderTaskTable()">
+        <option value="">All PIE</option>
+        <option value="P">P — Performance</option>
+        <option value="I">I — Image</option>
+        <option value="E">E — Exposure</option>
+      </select>
+      <select class="filter-select" id="filterQuarter" onchange="renderTaskTable()">
+        <option value="">All quarters</option>
+        <option value="Q1">Q1</option>
+        <option value="Q2">Q2</option>
+        <option value="Q3">Q3</option>
+        <option value="Q4">Q4</option>
+      </select>
+      <div class="filter-divider"></div>
+      <select class="filter-select" id="filterIterate" onchange="applyIterateFilter()">
+        <option value="">All tasks</option>
+        <option value="iterate">Needs iteration</option>
+        <option value="no-proof">Missing proof of impact</option>
+        <option value="no-why">Missing "why it mattered"</option>
+        <option value="no-stakeholders">Missing stakeholders</option>
+      </select>
+      <button class="add-task-btn" onclick="openModal()">+ Add task</button>
+    </div>
+    <div id="iterateTaskBanner" style="display:none;" class="iterate-banner">
+      <span>&#9711;</span><span id="iterateTaskBannerText"></span>
+    </div>
+    <div class="tasks-card">
+      <table class="task-table">
+        <thead>
+          <tr>
+            <th style="width:28px"></th>
+            <th style="width:22%">Task / objective</th>
+            <th style="width:9%">Status</th>
+            <th style="width:8%">Priority</th>
+            <th style="width:5%">PIE</th>
+            <th style="width:6%">Quarter</th>
+            <th style="width:9%">Visibility</th>
+            <th style="width:8%">Iterate?</th>
+            <th style="width:14%">Stakeholders</th>
+            <th style="width:9%">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="taskTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tab-quarter" class="tab">
+    <div id="quarterDetail"></div>
+  </div>
+
+  <div id="tab-brag" class="tab">
+    <div class="section-label" style="margin-bottom:0.75rem;">Your wins — ready for review season</div>
+    <div id="bragContent"></div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modalTitle">Add task</h3>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Task name <span style="color:var(--red)">*</span></label>
+        <input type="text" id="f-name" placeholder="What did you do or plan to do?" />
+      </div>
+      <div class="form-row-2">
+        <div class="form-group"><label>Status</label>
+          <select id="f-status"><option value="Done">Done</option><option value="In progress">In progress</option><option value="Not started">Not started</option><option value="Blocked">Blocked</option></select>
+        </div>
+        <div class="form-group"><label>Priority</label>
+          <select id="f-priority"><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select>
+        </div>
+      </div>
+      <div class="form-row-3">
+        <div class="form-group"><label>PIE category</label>
+          <select id="f-pie"><option value="P">P — Performance</option><option value="I">I — Image</option><option value="E">E — Exposure</option></select>
+        </div>
+        <div class="form-group"><label>Quarter</label>
+          <select id="f-quarter"><option value="Q1">Q1</option><option value="Q2">Q2</option><option value="Q3">Q3</option><option value="Q4">Q4</option></select>
+        </div>
+        <div class="form-group"><label>Review period</label>
+          <select id="f-review"><option value="Mid-Year">Mid-Year</option><option value="Annual">Annual</option><option value="Both">Both</option></select>
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group"><label>Visibility</label>
+          <select id="f-visibility"><option value="Exec/C-Suite">Exec / C-Suite</option><option value="VP">VP</option><option value="Director">Director</option><option value="Manager only">Manager only</option></select>
+        </div>
+        <div class="form-group"><label>Requestor <span class="hint">who can validate this?</span></label>
+          <input type="text" id="f-requestor" placeholder="Name or title" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Company objective <span class="hint">which goal does this ladder to?</span></label>
+        <input type="text" id="f-goal" placeholder="e.g. Grow eCommerce Sales, Reduce churn by 10%" />
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="f-desc" placeholder="What was the scope of this work?" style="min-height:60px;"></textarea>
+      </div>
+      <div class="divider-label purple">&#9654; Stakeholders &amp; collaboration</div>
+      <div class="form-group">
+        <label>Stakeholders I worked with <span class="hint">comma separated</span></label>
+        <input type="text" id="f-stakeholders" placeholder="e.g. Sarah (Legal), Finance team, VP of Sales" />
+      </div>
+      <div class="form-group">
+        <label>Why my output mattered <span class="hint">the "so what"</span></label>
+        <textarea id="f-why" placeholder="e.g. Without this, the team couldn't have launched on time..." style="min-height:65px;"></textarea>
+      </div>
+      <div class="divider-label amber">&#9711; Iteration &amp; growth</div>
+      <div class="form-group">
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-row-label">Flag for iteration</div>
+            <div class="toggle-row-sub">Remind yourself to revisit, improve, or build on this work</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="f-iterate" /><span class="toggle-slider"></span></label>
+        </div>
+      </div>
+      <div class="form-group" id="iterateNoteGroup" style="display:none;">
+        <label>What could be improved or expanded?</label>
+        <textarea id="f-iterate-note" placeholder="e.g. Could add segmentation, automate reporting, expand to new markets..." style="min-height:65px;"></textarea>
+      </div>
+      <div class="divider-label red">&#9998; Proof of impact</div>
+      <div class="form-group">
+        <label>Quantifiable impact <span class="hint">use real numbers</span></label>
+        <textarea id="f-proof" placeholder="e.g. Reduced onboarding time by 20%, saved $40k/yr..." style="min-height:60px;"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+        <button class="btn-save" onclick="saveTask()">Save task</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'performance_tracker_tasks';
+
+let tasks = [];
+let editId = null, nextId = 1;
+
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      tasks = parsed.tasks || [];
+      nextId = parsed.nextId || (tasks.length + 1);
+    } else {
+      tasks = getSampleTasks();
+      nextId = tasks.length + 1;
+      saveToStorage();
+    }
+  } catch(e) {
+    tasks = getSampleTasks();
+    nextId = tasks.length + 1;
+  }
+}
+
+function saveToStorage() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tasks, nextId }));
+    const el = document.getElementById('saveIndicator');
+    el.textContent = 'Saved';
+    setTimeout(() => { el.textContent = ''; }, 2000);
+  } catch(e) {}
+}
+
+function getSampleTasks() {
+  return [
+    { id:1, name:'Launched Q1 Email Campaign', goal:'Grow eCommerce Sales', pie:'P', quarter:'Q1', status:'Done', priority:'High', visibility:'VP', review:'Annual', requestor:'Marketing VP', desc:'End-to-end campaign strategy and execution across 3 segments.', stakeholders:'Marketing VP, Design team, CRM ops, Legal', why:'Primary revenue-driving initiative for Q1. My coordination across 4 teams prevented a 3-week slip.', proof:'42% open rate, drove $180k in attributed revenue, 22% above target', iterate:true, iterateNote:'Add audience segmentation v2 and automate performance reporting.' },
+    { id:2, name:'Built Cross-Functional Reporting Dashboard', goal:'Focus on Content', pie:'I', quarter:'Q2', status:'Done', priority:'High', visibility:'Director', review:'Mid-Year', requestor:'Director of Ops', desc:'Unified reporting across 4 teams.', stakeholders:'Director of Ops, Engineering, Finance, Content leads', why:'Eliminated 3 separate spreadsheets, became the default for Monday standups.', proof:'Saved 6hrs/week across team, adopted by 3 additional departments', iterate:false, iterateNote:'' },
+    { id:3, name:'3 Hosted Webinars — Lead Gen Series', goal:'Grow eCommerce Sales', pie:'E', quarter:'Q2', status:'Done', priority:'Medium', visibility:'Exec/C-Suite', review:'Annual', requestor:'CEO', desc:'Planned and hosted 3-part webinar series for mid-market buyers.', stakeholders:'CEO, Sales team, External speakers, Events coordinator', why:'Gave the company a public voice in our key segment and generated pipeline immediately.', proof:'1,200 registrants, 38 MQLs, 2 deals closed directly attributed', iterate:true, iterateNote:'Expand to quarterly cadence and invite customer panelists.' },
+    { id:4, name:'9 Blog Posts — Full Year Content', goal:'Focus on Content', pie:'E', quarter:'Q4', status:'Done', priority:'Medium', visibility:'Manager only', review:'Annual', requestor:'Content Lead', desc:'Full-year SEO content calendar researched, written, and published.', stakeholders:'Content Lead, SEO agency, Product SMEs', why:'Filled a gap in organic acquisition with no prior coverage.', proof:'Organic traffic up 31% YoY on target pages', iterate:false, iterateNote:'' },
+    { id:5, name:'Professional Development — Leadership Course', goal:'Personal Development', pie:'I', quarter:'Q2', status:'In progress', priority:'High', visibility:'Manager only', review:'Mid-Year', requestor:'', desc:'6-month leadership program through company L&D.', stakeholders:'L&D team, cohort peers', why:'Directly tied to promotion criteria for next level.', proof:'', iterate:false, iterateNote:'' },
+    { id:6, name:'Mentorship Program — 2 Direct Reports', goal:'Personal Development', pie:'E', quarter:'Q3', status:'Not started', priority:'Medium', visibility:'Director', review:'Annual', requestor:'', desc:'Formal mentorship structure for two junior team members.', stakeholders:'Two junior team members, HR', why:'Team capability multiplies what I can deliver.', proof:'', iterate:false, iterateNote:'' },
+  ];
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify({ tasks, nextId }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'performance-tracker-backup.json';
+  a.click();
+  showToast('Data exported successfully');
+}
+
+function importData(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      if (parsed.tasks) {
+        tasks = parsed.tasks;
+        nextId = parsed.nextId || (tasks.length + 1);
+        saveToStorage();
+        renderAll();
+        showToast('Data imported successfully');
+      }
+    } catch(err) { showToast('Import failed — invalid file'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+document.getElementById('f-iterate').addEventListener('change', function() {
+  document.getElementById('iterateNoteGroup').style.display = this.checked ? 'block' : 'none';
+});
+
+function getStats() {
+  const total = tasks.length;
+  const completed = tasks.filter(t => t.status==='Done').length;
+  const inProgress = tasks.filter(t => t.status==='In progress').length;
+  const blocked = tasks.filter(t => t.status==='Blocked').length;
+  const highPri = tasks.filter(t => t.priority==='High');
+  const highPriDone = highPri.filter(t => t.status==='Done').length;
+  const withProof = tasks.filter(t => t.proof && t.proof.trim()).length;
+  const needMetrics = tasks.filter(t => t.status==='Done' && (!t.proof||!t.proof.trim())).length;
+  const iterateCount = tasks.filter(t => t.iterate).length;
+  return { total, completed, inProgress, blocked, highPriDone, highPriTotal: highPri.length, withProof, needMetrics, iterateCount };
+}
+
+function renderMetrics() {
+  const s = getStats();
+  const pct = s.total ? Math.round((s.completed/s.total)*100) : 0;
+  document.getElementById('metricsGrid').innerHTML = `
+    <div class="metric-card"><div class="mlabel">Total tasks</div><div class="mvalue">${s.total}</div><div class="msub">this year</div></div>
+    <div class="metric-card"><div class="mlabel">Completed</div><div class="mvalue v-green">${s.completed}</div><div class="msub">${pct}% completion rate</div></div>
+    <div class="metric-card"><div class="mlabel">In progress</div><div class="mvalue v-blue">${s.inProgress}</div><div class="msub">${s.blocked} blocked</div></div>
+    <div class="metric-card"><div class="mlabel">High priority done</div><div class="mvalue v-red">${s.highPriDone}</div><div class="msub">of ${s.highPriTotal} high-pri tasks</div></div>
+    <div class="metric-card clickable" onclick="jumpToIterate()" title="Click to view"><div class="mlabel">Needs iteration</div><div class="mvalue v-purple">${s.iterateCount}</div><div class="msub">${s.iterateCount ? 'click to review' : 'all caught up'}</div></div>
+  `;
+  const banner = document.getElementById('iterateBanner');
+  if (s.iterateCount > 0) {
+    document.getElementById('iterateBannerCount').textContent = `${s.iterateCount} task${s.iterateCount!==1?'s':''}`;
+    banner.style.display = 'flex';
+  } else { banner.style.display = 'none'; }
+}
+
+function jumpToIterate() {
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.nav button')[1].classList.add('active');
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-tasks').classList.add('active');
+  document.getElementById('filterIterate').value = 'iterate';
+  applyIterateFilter();
+}
+
+function renderPie() {
+  const counts={P:0,I:0,E:0};
+  tasks.forEach(t=>counts[t.pie]++);
+  const total=tasks.length||1;
+  const labels={P:'Performance',I:'Image',E:'Exposure'};
+  const colors={P:'#E24B4A',I:'#378ADD',E:'#639922'};
+  let html='';
+  ['P','I','E'].forEach(k=>{
+    const pct=Math.round((counts[k]/total)*100);
+    html+=`<div class="pie-row"><div class="pie-letter pie-${k.toLowerCase()}">${k}</div><div class="pie-label">${labels[k]}</div><div class="pie-bar-wrap"><div class="pie-bar" style="width:${pct}%;background:${colors[k]}"></div></div><div class="pie-count">${counts[k]}</div></div>`;
+  });
+  document.getElementById('pieBreakdown').innerHTML=html;
+}
+
+function renderQuarterOverview() {
+  let html='', feedbackCount=0;
+  tasks.forEach(t=>{if(t.proof&&t.proof.trim())feedbackCount++;});
+  ['Q1','Q2','Q3','Q4'].forEach(q=>{
+    const qt=tasks.filter(t=>t.quarter===q);
+    const done=qt.filter(t=>t.status==='Done').length;
+    const pct=qt.length?Math.round((done/qt.length)*100):0;
+    html+=`<div class="qrow"><div class="qlabel">${q}</div><div class="qtasks">${qt.length} task${qt.length!==1?'s':''}</div><div class="qbar-wrap"><div class="qbar" style="width:${pct}%"></div></div><div style="font-size:12px;font-weight:600;width:38px;text-align:right;color:${pct===100?'var(--green)':pct>0?'var(--amber)':'var(--text3)'}">${pct}%</div></div>`;
+  });
+  document.getElementById('quarterOverview').innerHTML=html;
+  document.getElementById('qhint').innerHTML=`<strong>${feedbackCount} task${feedbackCount!==1?'s':''}</strong> have documented impact. Proof from others = evidence for your manager at review time.`;
+}
+
+function visPill(v){
+  const map={'Exec/C-Suite':'vis-pill vis-pill-exec','VP':'vis-pill vis-pill-vp','Director':'vis-pill vis-pill-dir','Manager only':'vis-pill vis-pill-mgr'};
+  return `<span class="${map[v]||'vis-pill vis-pill-mgr'}">${v||'—'}</span>`;
+}
+function statusBadge(s){
+  const map={'Done':'badge-done','In progress':'badge-progress','Not started':'badge-not-started','Blocked':'badge-blocked'};
+  return `<span class="badge ${map[s]||'badge-not-started'}">${s}</span>`;
+}
+function priorityBadge(p){
+  const map={'High':'badge-high-pri','Medium':'badge-med-pri','Low':'badge-low-pri'};
+  return `<span class="badge ${map[p]||'badge-low-pri'}">${p}</span>`;
+}
+function renderStakeholderTags(s){
+  if(!s||!s.trim()) return '<span style="font-size:11px;color:var(--text2);">—</span>';
+  return s.split(',').map(x=>x.trim()).filter(Boolean).map(x=>`<span class="stakeholder-tag">${x}</span>`).join('');
+}
+function iterateBadge(t){
+  return t.iterate ? `<span class="badge badge-iterate">Revisit</span>` : '<span style="font-size:11px;color:var(--text2);">—</span>';
+}
+
+function getFilteredTasks() {
+  const fs=document.getElementById('filterStatus').value;
+  const fp=document.getElementById('filterPie').value;
+  const fq=document.getElementById('filterQuarter').value;
+  const fi=document.getElementById('filterIterate').value;
+  return tasks.filter(t=>{
+    if(fs && t.status!==fs) return false;
+    if(fp && t.pie!==fp) return false;
+    if(fq && t.quarter!==fq) return false;
+    if(fi==='iterate' && !t.iterate) return false;
+    if(fi==='no-proof' && t.proof && t.proof.trim()) return false;
+    if(fi==='no-why' && t.why && t.why.trim()) return false;
+    if(fi==='no-stakeholders' && t.stakeholders && t.stakeholders.trim()) return false;
+    return true;
+  });
+}
+
+function applyIterateFilter() {
+  const sel=document.getElementById('filterIterate');
+  sel.className=sel.value?'filter-select active-filter':'filter-select';
+  renderTaskTable();
+}
+
+function renderTaskTable() {
+  const fi=document.getElementById('filterIterate').value;
+  const filtered=getFilteredTasks();
+  const banner=document.getElementById('iterateTaskBanner');
+  const labels={'iterate':'Showing tasks flagged for iteration — go deepen, expand, or document these.','no-proof':'Showing tasks missing quantifiable impact — add real numbers to make these review-ready.','no-why':'Showing tasks missing a "why it mattered" — one sentence here changes how your manager reads your work.','no-stakeholders':'Showing tasks with no stakeholders listed — who else can validate this work?'};
+  if(fi && labels[fi]){banner.style.display='flex';document.getElementById('iterateTaskBannerText').textContent=labels[fi];}
+  else{banner.style.display='none';}
+  const tbody=document.getElementById('taskTableBody');
+  if(!filtered.length){tbody.innerHTML='<tr><td colspan="10" style="text-align:center;padding:2rem;color:var(--text2);font-size:13px;">No tasks match these filters</td></tr>';return;}
+  tbody.innerHTML=filtered.map(t=>`<tr class="${t.iterate?'iterate-row':''}">
+    <td class="cb-wrap"><input type="checkbox" ${t.status==='Done'?'checked':''} onchange="toggleDone(${t.id},this.checked)" /></td>
+    <td><div class="task-name">${t.name}</div>${t.goal?`<div class="task-goal">${t.goal}</div>`:''}${t.iterate&&t.iterateNote?`<div class="task-iterate-hint">&#9711; ${t.iterateNote}</div>`:''}</td>
+    <td>${statusBadge(t.status)}</td>
+    <td>${priorityBadge(t.priority)}</td>
+    <td><span class="badge badge-${t.pie.toLowerCase()}">${t.pie}</span></td>
+    <td style="color:var(--text2);font-size:13px;">${t.quarter}</td>
+    <td>${visPill(t.visibility)}</td>
+    <td>${iterateBadge(t)}</td>
+    <td style="line-height:1.8;">${renderStakeholderTags(t.stakeholders)}</td>
+    <td><div class="row-actions"><span class="row-edit" onclick="editTask(${t.id})">Edit</span><span class="row-del" onclick="deleteTask(${t.id})">Remove</span></div></td>
+  </tr>`).join('');
+}
+
+function toggleDone(id,checked){
+  tasks=tasks.map(t=>t.id===id?{...t,status:checked?'Done':'In progress'}:t);
+  saveToStorage(); renderAll();
+}
+function deleteTask(id){
+  if(!confirm('Remove this task?')) return;
+  tasks=tasks.filter(t=>t.id!==id);
+  saveToStorage(); renderAll();
+}
+
+function renderQuarterDetail(){
+  let html='';
+  ['Q1','Q2','Q3','Q4'].forEach(q=>{
+    const qt=tasks.filter(t=>t.quarter===q);
+    if(!qt.length)return;
+    const done=qt.filter(t=>t.status==='Done').length;
+    html+=`<div style="margin-bottom:1.5rem;margin-top:1.25rem;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+        <div style="font-size:15px;font-weight:600;">${q}</div>
+        <div style="font-size:12px;color:var(--text2)">${done}/${qt.length} completed</div>
+      </div>
+      <div class="tasks-card"><table class="task-table">
+        <thead><tr><th style="width:28px"></th><th style="width:28%">Task</th><th style="width:10%">Status</th><th style="width:8%">Priority</th><th style="width:6%">PIE</th><th style="width:10%">Visibility</th><th style="width:8%">Iterate?</th><th style="width:16%">Stakeholders</th><th style="width:8%">Review</th></tr></thead>
+        <tbody>${qt.map(t=>`<tr class="${t.iterate?'iterate-row':''}">
+          <td class="cb-wrap"><input type="checkbox" ${t.status==='Done'?'checked':''} onchange="toggleDone(${t.id},this.checked)" /></td>
+          <td><div class="task-name">${t.name}</div>${t.goal?`<div class="task-goal">${t.goal}</div>`:''}</td>
+          <td>${statusBadge(t.status)}</td><td>${priorityBadge(t.priority)}</td>
+          <td><span class="badge badge-${t.pie.toLowerCase()}">${t.pie}</span></td>
+          <td>${visPill(t.visibility)}</td><td>${iterateBadge(t)}</td>
+          <td style="line-height:1.8;">${renderStakeholderTags(t.stakeholders)}</td>
+          <td style="font-size:11px;color:var(--text2);">${t.review||'—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div></div>`;
+  });
+  document.getElementById('quarterDetail').innerHTML=html||'<div class="empty-state" style="margin-top:1.5rem;">No tasks yet</div>';
+}
+
+function renderBrag(){
+  const completed=tasks.filter(t=>t.status==='Done');
+  if(!completed.length){document.getElementById('bragContent').innerHTML='<div class="empty-state">Complete some tasks to see your brag doc populate</div>';return;}
+  const byPie={P:[],I:[],E:[]};
+  completed.forEach(t=>byPie[t.pie].push(t));
+  const labels={P:'Performance — core work delivered',I:'Image — reputation & relationships',E:'Exposure — visibility & reach'};
+  let html='';
+  ['P','I','E'].forEach(k=>{
+    if(!byPie[k].length)return;
+    html+=`<div class="brag-section"><h3>${labels[k]}</h3>${byPie[k].map(t=>`<div class="brag-item ${t.iterate?'has-iterate':''}">
+      <div class="brag-title">${t.name}</div>
+      ${t.desc?`<div class="brag-row"><div class="brag-row-label">Scope</div><div class="brag-row-val">${t.desc}</div></div>`:''}
+      ${t.why?`<div class="brag-row"><div class="brag-row-label">Why it mattered</div><div class="brag-row-val blue">${t.why}</div></div>`:''}
+      ${t.stakeholders?`<div class="brag-row"><div class="brag-row-label">Worked with</div><div class="brag-row-val">${renderStakeholderTags(t.stakeholders)}</div></div>`:''}
+      ${t.proof?`<div class="brag-row"><div class="brag-row-label">Impact</div><div class="brag-row-val green">&#10003; ${t.proof}</div></div>`:`<div class="brag-row"><div class="brag-row-label">Impact</div><div class="brag-row-val" style="font-style:italic;color:var(--text2);">No metrics yet — add quantifiable impact.</div></div>`}
+      ${t.iterate?`<div class="brag-row"><div class="brag-row-label">Next iteration</div><div class="brag-row-val amber">${t.iterateNote||'Flagged for revisit'}</div></div>`:''}
+      <div class="brag-meta">
+        <span class="badge badge-${k.toLowerCase()}">${k}</span>
+        <span class="badge badge-not-started">${t.quarter}</span>
+        ${t.goal?`<span class="badge badge-not-started">${t.goal}</span>`:''}
+        ${visPill(t.visibility)}
+        ${t.review?`<span class="review-chip">${t.review}</span>`:''}
+        ${t.iterate?`<span class="iterate-chip">&#9711; Revisit</span>`:''}
+        ${t.requestor?`<span style="font-size:11px;color:var(--text2);">Validated by: ${t.requestor}</span>`:''}
+      </div>
+    </div>`).join('')}</div>`;
+  });
+  document.getElementById('bragContent').innerHTML=html;
+}
+
+function renderAll(){renderMetrics();renderPie();renderQuarterOverview();renderTaskTable();renderQuarterDetail();renderBrag();}
+
+function switchTab(tab,btn){
+  document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(el=>el.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+  btn.classList.add('active');
+}
+
+function openModal(){
+  editId=null;
+  document.getElementById('modalTitle').textContent='Add task';
+  const defaults={pie:'P',quarter:'Q1',status:'Not started',priority:'High',visibility:'Manager only',review:'Annual'};
+  ['name','pie','quarter','status','priority','visibility','review','requestor','goal','desc','stakeholders','why','proof','iterate-note'].forEach(f=>{
+    const el=document.getElementById('f-'+f);if(el)el.value=defaults[f]||'';
+  });
+  document.getElementById('f-iterate').checked=false;
+  document.getElementById('iterateNoteGroup').style.display='none';
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function editTask(id){
+  const t=tasks.find(x=>x.id===id);if(!t)return;
+  editId=id;
+  document.getElementById('modalTitle').textContent='Edit task';
+  ['name','pie','quarter','status','priority','visibility','review','requestor','goal','desc','stakeholders','why','proof'].forEach(f=>{
+    const el=document.getElementById('f-'+f);if(el)el.value=t[f]||'';
+  });
+  document.getElementById('f-iterate').checked=!!t.iterate;
+  document.getElementById('f-iterate-note').value=t.iterateNote||'';
+  document.getElementById('iterateNoteGroup').style.display=t.iterate?'block':'none';
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal(){document.getElementById('modalOverlay').classList.remove('open');}
+
+function saveTask(){
+  const name=document.getElementById('f-name').value.trim();
+  if(!name){document.getElementById('f-name').focus();return;}
+  const task={
+    id:editId||nextId++, name,
+    pie:document.getElementById('f-pie').value,
+    quarter:document.getElementById('f-quarter').value,
+    status:document.getElementById('f-status').value,
+    priority:document.getElementById('f-priority').value,
+    visibility:document.getElementById('f-visibility').value,
+    review:document.getElementById('f-review').value,
+    requestor:document.getElementById('f-requestor').value.trim(),
+    goal:document.getElementById('f-goal').value.trim(),
+    desc:document.getElementById('f-desc').value.trim(),
+    stakeholders:document.getElementById('f-stakeholders').value.trim(),
+    why:document.getElementById('f-why').value.trim(),
+    proof:document.getElementById('f-proof').value.trim(),
+    iterate:document.getElementById('f-iterate').checked,
+    iterateNote:document.getElementById('f-iterate-note').value.trim(),
+  };
+  tasks=editId?tasks.map(t=>t.id===editId?task:t):[...tasks,task];
+  closeModal(); saveToStorage(); renderAll();
+}
+
+document.getElementById('modalOverlay').addEventListener('click',e=>{if(e.target===e.currentTarget)closeModal();});
+loadFromStorage();
+renderAll();
+</script>
+</body>
+</html>
